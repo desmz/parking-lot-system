@@ -1,0 +1,129 @@
+package parkinglotmanagementsystem.dao;
+
+import parkinglotmanagementsystem.model.*;
+
+import java.sql.*;
+
+/**
+ * Data Access Object for Vehicle
+ * Handles all database operations for vehicles
+ */
+public class VehicleDAO {
+    
+    private Connection connection;
+    
+    public VehicleDAO() {
+        this.connection = DatabaseManager.getInstance().getConnection();
+    }
+    
+    /**
+     * Inserts a new vehicle into the database
+     */
+    public boolean insertVehicle(Vehicle vehicle) {
+        String sql = "INSERT INTO vehicles (plate_number, vehicle_type) VALUES (?, ?);";
+        
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            pstmt.setString(1, vehicle.getPlateNumber());
+            pstmt.setString(2, vehicle.getVehicleType().name());
+            
+            pstmt.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            // Check if vehicle already exists (duplicate key)
+            if (e.getMessage().contains("UNIQUE constraint")) {
+                System.out.println("Vehicle already registered: " + vehicle.getPlateNumber());
+                return true; // Not an error, just already exists
+            }
+            System.err.println("Failed to insert vehicle: " + vehicle.getPlateNumber());
+            e.printStackTrace();
+            return false;
+        }
+    }
+    
+    /**
+     * Finds a vehicle by plate number
+     */
+    public Vehicle findVehicleByPlate(String plateNumber) {
+        String sql = "SELECT * FROM vehicles WHERE plate_number = ?;";
+        
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            pstmt.setString(1, plateNumber);
+            ResultSet rs = pstmt.executeQuery();
+            
+            if (rs.next()) {
+                return extractVehicleFromResultSet(rs);
+            }
+        } catch (SQLException e) {
+            System.err.println("Failed to find vehicle: " + plateNumber);
+            e.printStackTrace();
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Checks if a vehicle exists
+     */
+    public boolean vehicleExists(String plateNumber) {
+        return findVehicleByPlate(plateNumber) != null;
+    }
+    
+    /**
+     * Deletes a vehicle from the database
+     */
+    public boolean deleteVehicle(String plateNumber) {
+        String sql = "DELETE FROM vehicles WHERE plate_number = ?;";
+        
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            pstmt.setString(1, plateNumber);
+            int rowsAffected = pstmt.executeUpdate();
+            return rowsAffected > 0;
+        } catch (SQLException e) {
+            System.err.println("Failed to delete vehicle: " + plateNumber);
+            e.printStackTrace();
+            return false;
+        }
+    }
+    
+    /**
+     * Gets total count of registered vehicles
+     */
+    public int getTotalVehicleCount() {
+        String sql = "SELECT COUNT(*) FROM vehicles;";
+        
+        try (Statement stmt = connection.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            System.err.println("Failed to get vehicle count");
+            e.printStackTrace();
+        }
+        
+        return 0;
+    }
+    
+    /**
+     * Extracts a Vehicle object from ResultSet
+     */
+    private Vehicle extractVehicleFromResultSet(ResultSet rs) throws SQLException {
+        String plateNumber = rs.getString("plate_number");
+        VehicleType vehicleType = VehicleType.valueOf(rs.getString("vehicle_type"));
+        
+        // Create appropriate subclass based on vehicle type
+        switch (vehicleType) {
+            case MOTORCYCLE:
+                return new Motorcycle(plateNumber);
+            case CAR:
+                return new Car(plateNumber);
+            case SUV:
+                return new SUV(plateNumber);
+            case HANDICAPPED:
+                return new HandicappedVehicle(plateNumber);
+            default:
+                throw new IllegalArgumentException("Unknown vehicle type: " + vehicleType);
+        }
+    }
+}
